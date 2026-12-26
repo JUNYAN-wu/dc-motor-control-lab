@@ -1,0 +1,20 @@
+{
+  "No load": {
+    "time_to_90_s": 0.157,
+    "settling_2pct_s": 0.20450000000000002,
+    "overshoot_pct": 0.0,
+    "final_error_rad_s": 1.8474111129762605e-13
+  },
+  "Load step 0.3 Nm": {
+    "time_to_90_s": 0.157,
+    "settling_2pct_s": 1.633,
+    "overshoot_pct": 0.0,
+    "final_error_rad_s": 6.320320267150237e-09
+  },
+  "Load step, no anti-windup": {
+    "time_to_90_s": 0.1505,
+    "settling_2pct_s": 1.633,
+    "overshoot_pct": 46.126210084552774,
+    "final_error_rad_s": 6.3203060562955216e-09
+  }
+}
