@@ -21,12 +21,21 @@ class Controller:
 
 
 def simulate(motor=Motor(), controller=Controller(), target=100.0,
-             duration=3.0, dt=0.0005, load=0.0, load_time=1.5):
+             duration=3.0, dt=0.0005, load=0.0, load_time=1.5,
+             method="euler"):
     """Forward Euler integration. Load torque is applied from load_time onward."""
     if dt <= 0 or duration <= 0 or motor.inductance <= 0 or motor.inertia <= 0:
         raise ValueError("Time and motor storage parameters must be positive")
-    if controller.voltage_limit <= 0:
+    if controller.voltage_limit <= 0 or controller.kp < 0 or controller.ki < 0:
         raise ValueError("Voltage limit must be positive")
+    if method not in ("euler", "rk4"):
+        raise ValueError("Unknown integration method")
+    if duration / dt > 1_000_000:
+        raise ValueError("Too many simulation steps")
+
+    def derivative(i, w, u, tau):
+        return ((u - motor.resistance * i - motor.back_emf * w) / motor.inductance,
+                (motor.torque_constant * i - motor.friction * w - tau) / motor.inertia)
     current = speed = integral = 0.0
     rows = []
     for k in range(round(duration / dt) + 1):
@@ -41,8 +50,12 @@ def simulate(motor=Motor(), controller=Controller(), target=100.0,
                 or (raw > voltage and error < 0)
                 or (raw < voltage and error > 0)):
             integral += error * dt
-        di = (voltage - motor.resistance * current - motor.back_emf * speed) / motor.inductance
-        dw = (motor.torque_constant * current - motor.friction * speed - torque) / motor.inertia
+        di, dw = derivative(current, speed, voltage, torque)
+        if method == "rk4":
+            a, b = derivative(current + dt*di/2, speed + dt*dw/2, voltage, torque)
+            c, d = derivative(current + dt*a/2, speed + dt*b/2, voltage, torque)
+            e, f = derivative(current + dt*c, speed + dt*d, voltage, torque)
+            di, dw = (di + 2*a + 2*c + e)/6, (dw + 2*b + 2*d + f)/6
         current += di * dt
         speed += dw * dt
     return rows

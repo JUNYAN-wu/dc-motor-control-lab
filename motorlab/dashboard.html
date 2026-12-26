@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电机控制实验台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#172033;font:15px system-ui,sans-serif}
+header{background:#13243b;color:white;padding:25px max(5vw,20px)}h1,h2,p{margin:0 0 12px}main{max-width:1200px;margin:auto;padding:22px;display:grid;grid-template-columns:280px 1fr;gap:20px}
+section{background:white;border:1px solid #dbe3ec;border-radius:12px;padding:20px;min-width:0}
+label{display:block;margin:16px 0 5px}output{float:right;font-weight:600;color:#2563eb}
+input[type=range]{width:100%}button,select{font:inherit;border:1px solid #cbd5e1;border-radius:7px;padding:9px;background:white;color:#172033}
+button{cursor:pointer;margin:6px 0}button.primary{background:#2563eb;color:white;border:0;width:100%}
+.muted{color:#64748b;font-size:13px}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.metric{background:#eff6ff;border-radius:8px;padding:12px}.metric strong{display:block;font-size:20px;color:#1d4ed8}
+canvas{width:100%;height:320px;display:block}.legend{font-size:13px;color:#475569}
+@media(max-width:750px){main{grid-template-columns:1fr;padding:12px}.metrics{grid-template-columns:1fr}canvas{height:260px}}
+</style>
+<header><h1>电机控制实验台</h1><p>直流电机 · PI 控制 · 负载阶跃</p></header>
+<main>
+<section>
+<h2>实验参数</h2>
+<p class="muted">调整参数后运行仿真。负载在 1.5 s 加入。</p>
+<label for="kp">比例增益 Kp <output id="kpv"></output></label>
+<input id="kp" type="range" min="0" max="5" step=".1" value=".8">
+<label for="ki">积分增益 Ki <output id="kiv"></output></label>
+<input id="ki" type="range" min="0" max="50" step="1" value="8">
+<label for="target">目标转速 rad/s <output id="targetv"></output></label>
+<input id="target" type="range" min="1" max="200" value="100">
+<label for="voltage">电压上限 V <output id="voltagev"></output></label>
+<input id="voltage" type="range" min="1" max="48" value="24">
+<label for="load">负载 N·m <output id="loadv"></output></label>
+<input id="load" type="range" min="0" max="1" step=".05" value=".3">
+<label><input id="anti" type="checkbox" checked> 启用抗积分饱和</label>
+<button class="primary" id="run">运行仿真</button>
+<button id="tune">搜索 PI 参数</button>
+<button id="reset">恢复默认</button>
+<p class="muted" id="status" role="status"></p>
+</section>
+<section>
+<h2>响应分析</h2>
+<div class="metrics">
+<div class="metric"><span class="muted">超调量</span><strong id="over">—</strong></div>
+<div class="metric"><span class="muted">调节时间</span><strong id="settle">—</strong></div>
+<div class="metric"><span class="muted">最终误差</span><strong id="err">—</strong></div>
+</div>
+<select id="signal" aria-label="曲线信号"><option value="2">转速 (rad/s)</option><option value="3">电流 (A)</option><option value="4">电压 (V)</option></select>
+<canvas id="chart" aria-label="仿真响应曲线"></canvas>
+<p class="legend"><span style="color:#2563eb">● 当前实验</span>　<span style="color:#059669">● 默认参数对照</span></p>
+<button id="download">导出当前采样 CSV</button>
+<p class="muted">图表和导出使用每 5 个仿真采样点中的一个。指标使用完整采样数据。</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const keys=['kp','ki','target','voltage','load'];
+const defaults={kp:.8,ki:8,target:100,voltage:24,load:.3,anti_windup:true};
+let current=null, baseline=null;
+function labels(){keys.forEach(k=>$(k+'v').textContent=$(k).value)}
+keys.forEach(k=>$(k).oninput=labels);labels();
+async function post(path,data){
+ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const j=await r.json();if(!r.ok)throw Error(j.error||'请求失败');return j;
+}
+function draw(){
+ if(!current||!baseline)return;
+ const c=$('chart'),dpr=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+ c.width=w*dpr;c.height=h*dpr;const ctx=c.getContext('2d');ctx.scale(dpr,dpr);
+ const idx=+$('signal').value,all=[...current.rows,...baseline.rows];
+ let lo=Math.min(0,...all.map(r=>r[idx])),hi=Math.max(1,...all.map(r=>r[idx]));
+ const pad=(hi-lo)*.08;lo-=pad;hi+=pad;
+ const l=55,r=w-14,t=18,b=h-32,X=x=>l+(r-l)*x/3,Y=y=>b-(b-t)*(y-lo)/(hi-lo);
+ ctx.font='12px system-ui';ctx.fillStyle='#475569';ctx.strokeStyle='#e2e8f0';
+ for(let i=0;i<=5;i++){
+  let y=lo+(hi-lo)*i/5;ctx.beginPath();ctx.moveTo(l,Y(y));ctx.lineTo(r,Y(y));ctx.stroke();
+  ctx.textAlign='right';ctx.fillText(y.toFixed(1),l-5,Y(y)+4);
+  let x=3*i/5;ctx.textAlign='center';ctx.fillText(x.toFixed(1),X(x),b+18);
+ }
+ ctx.fillText('时间 (s)',(l+r)/2,h-2);
+ for(const [data,color] of [[baseline,'#059669'],[current,'#2563eb']]){
+  ctx.beginPath();data.rows.forEach((p,i)=>i?ctx.lineTo(X(p[0]),Y(p[idx])):ctx.moveTo(X(p[0]),Y(p[idx])));
+  ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+ }
+}
+async function run(){
+ $('status').textContent='仿真中…';
+ try{
+  const data=Object.fromEntries(keys.map(k=>[k,+$(k).value]));data.anti_windup=$('anti').checked;
+  [current,baseline]=await Promise.all([post('/simulate',data),post('/simulate',defaults)]);
+  const m=current.metrics;$('over').textContent=m.overshoot_pct.toFixed(1)+'%';
+  $('settle').textContent=m.settling_2pct_s===null?'未稳定':m.settling_2pct_s.toFixed(3)+' s';
+  $('err').textContent=m.final_error_rad_s.toFixed(2)+' rad/s';
+  draw();$('status').textContent='仿真完成';
+ }catch(e){$('status').textContent=e.message}
+}
+$('run').onclick=run;$('signal').onchange=draw;window.addEventListener('resize',draw);
+$('reset').onclick=()=>{keys.forEach(k=>$(k).value=defaults[k]);$('anti').checked=true;labels();run()};
+$('tune').onclick=async()=>{
+ $('tune').disabled=true;$('status').textContent='正在搜索默认负载工况…';
+ try{const t=await post('/tune',{});$('kp').value=t.kp;$('ki').value=t.ki;
+  $('voltage').value=24;$('target').value=100;$('load').value=.3;$('anti').checked=true;labels();
+  await run();$('status').textContent='默认工况搜索完成，目标函数 '+t.score.toFixed(4);
+ }catch(e){$('status').textContent=e.message}finally{$('tune').disabled=false}
+};
+$('download').onclick=()=>{
+ if(!current)return;
+ const csv='time_s,target_rad_s,speed_rad_s,current_A,voltage_V,load_Nm\n'+current.rows.map(r=>r.join(',')).join('\n');
+ const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');
+ a.href=url;a.download='motor-experiment.csv';a.click();URL.revokeObjectURL(url);
+};
+run();
+</script>
+</html>

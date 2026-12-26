@@ -1,0 +1,44 @@
+{
+  "integration_reference": "RK4, dt=0.000125 s, sampled PI",
+  "convergence": [
+    {
+      "dt_s": 0.002,
+      "max_speed_difference_rad_s": 0.323962012484742,
+      "final_speed_difference_rad_s": 1.6509460465385928e-09
+    },
+    {
+      "dt_s": 0.001,
+      "max_speed_difference_rad_s": 0.14526507077177486,
+      "final_speed_difference_rad_s": 8.196110456992756e-10
+    },
+    {
+      "dt_s": 0.0005,
+      "max_speed_difference_rad_s": 0.07154533777981609,
+      "final_speed_difference_rad_s": 3.6060043839825084e-10
+    },
+    {
+      "dt_s": 0.00025,
+      "max_speed_difference_rad_s": 0.035512863340999345,
+      "final_speed_difference_rad_s": 1.1954170986427926e-10
+    }
+  ],
+  "tuning": {
+    "kp": 1.2,
+    "ki": 16.0,
+    "score": 0.09349146109312906,
+    "baseline_score": 0.09799776514547742,
+    "candidates": 30
+  },
+  "default_metrics": {
+    "time_to_90_s": 0.157,
+    "settling_2pct_s": 1.633,
+    "overshoot_pct": 0.0,
+    "final_error_rad_s": 5.861309659849212e-09
+  },
+  "tuned_metrics": {
+    "time_to_90_s": 0.152,
+    "settling_2pct_s": 1.581,
+    "overshoot_pct": 0.0,
+    "final_error_rad_s": 1.7109869077103212e-11
+  }
+}

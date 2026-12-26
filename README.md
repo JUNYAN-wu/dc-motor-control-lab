@@ -1,5 +1,7 @@
 # DC Motor Control Lab
 
+[English](README.en.md) · [实验报告](docs/experiment-report.md)
+
 面向自动化专业的直流电机闭环控制仿真实验。使用 Python 标准库建立电气与机械模型，比较 PI 控制器在电压饱和和负载阶跃下的表现。无需硬件、MATLAB 或第三方依赖。
 
 ## 快速运行
@@ -9,6 +11,36 @@
 ```bash
 python -m motorlab
 python -m unittest discover -s tests -v
+```
+
+启动本地交互界面
+
+```bash
+python -m motorlab.web
+```
+
+在浏览器打开 http://127.0.0.1:8765 。可以调节增益、负载、电压和目标转速，对比默认工况，切换转速、电流、电压曲线，导出采样数据。搜索按钮在固定的默认负载工况下整定 PI，并将界面参数恢复到该工况。服务仅监听本机地址。
+
+运行整定与数值验证
+
+```bash
+python -m motorlab.validate
+```
+
+结果写入 `results/validation.json`。搜索遍历 30 组 PI 增益，目标函数综合归一化误差积分、控制量平方积分和超调惩罚。方法与限制见[实验报告](docs/experiment-report.md)。
+
+## 系统结构
+
+```mermaid
+flowchart LR
+    R[目标转速] --> E[误差]
+    E --> PI[PI 与条件积分]
+    PI --> U[电压限幅]
+    U --> M[电机模型]
+    L[负载阶跃] --> M
+    M --> W[转速]
+    W --> E
+    M --> D[曲线与指标]
 ```
 
 实验输出保存在 `results/`。可用 `python -m motorlab --output my-results` 指定目录。
@@ -43,8 +75,14 @@ python -m unittest discover -s tests -v
 ```
 motorlab/model.py       电机、控制器、仿真和指标计算
 motorlab/__main__.py    命令行实验及 SVG 绘图
+motorlab/web.py         本地 Web 服务
+motorlab/dashboard.html 交互界面
+motorlab/experiments.py 参数搜索和收敛实验
+motorlab/validate.py    生成验证报告
 tests/test_model.py     单元测试
+tests/test_experiments.py 整定、收敛和 HTTP 测试
 results/                默认实验的 CSV、曲线和指标
+docs/                   实验报告
 .github/workflows/      GitHub Actions 测试
 ```
 
